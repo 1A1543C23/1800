@@ -7,104 +7,107 @@
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
-    min-height: 100vh;
-    display: flex; align-items: center; justify-content: center;
+    min-height: 100vh; display: flex; align-items: center; justify-content: center;
     background: linear-gradient(135deg, #1a1a2e 0%, #16213e 50%, #0f3460 100%);
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
     padding: 20px;
   }
   .card {
-    background: rgba(255,255,255,0.06);
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(255,255,255,0.12);
-    border-radius: 16px;
-    padding: 40px 32px;
-    width: 100%; max-width: 380px;
+    background: rgba(255,255,255,0.06); backdrop-filter: blur(12px);
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 16px;
+    padding: 36px 28px; width: 100%; max-width: 380px;
     box-shadow: 0 8px 32px rgba(0,0,0,0.3);
   }
   .ico { text-align: center; font-size: 44px; margin-bottom: 8px; }
   h1 { text-align: center; color: #e0e0e0; font-size: 20px; font-weight: 600; margin-bottom: 8px; }
-  .sub { text-align: center; color: #888; font-size: 13px; margin-bottom: 24px; }
-  .field { margin-bottom: 14px; }
+  .sub { text-align: center; color: #888; font-size: 13px; margin-bottom: 22px; }
   label { display: block; color: #a0a0b0; font-size: 13px; margin-bottom: 6px; }
   input {
     width: 100%; padding: 12px 14px; border-radius: 8px;
-    border: 1px solid rgba(255,255,255,0.15);
-    background: rgba(0,0,0,0.2); color: #f0f0f0; font-size: 15px;
-    outline: none; transition: border-color 0.2s;
+    border: 1px solid rgba(255,255,255,0.15); background: rgba(0,0,0,0.2);
+    color: #f0f0f0; font-size: 15px; outline: none; transition: border-color .2s;
   }
   input:focus { border-color: #5b8def; }
   input::placeholder { color: #666; }
   button {
-    width: 100%; padding: 12px; border: none; border-radius: 8px;
+    width: 100%; padding: 12px; border: none; border-radius: 8px; margin-top: 12px;
     background: linear-gradient(135deg, #5b8def, #0f3460);
-    color: #fff; font-size: 15px; font-weight: 600;
-    cursor: pointer; transition: opacity 0.2s, transform 0.1s; margin-top: 6px;
+    color: #fff; font-size: 15px; font-weight: 600; cursor: pointer; transition: opacity .2s;
   }
-  button:hover { opacity: 0.92; }
-  button:active { transform: scale(0.98); }
-  .msg { font-size: 13px; text-align: center; margin-top: 14px; min-height: 18px; }
+  button:hover { opacity: .92; }
+  .msg { font-size: 13px; text-align: center; margin-top: 14px; min-height: 18px; word-break: break-all; }
   .err { color: #ff6b6b; }
   .ok { color: #5bdea0; }
-  .list { margin-top: 20px; text-align: center; }
-  .list span { color: #666; font-size: 12px; }
-  .list a {
-    display: inline-block; color: #8ab0ff; font-size: 12px;
-    text-decoration: none; margin: 4px 5px 0; cursor: pointer;
-    border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 2px 9px;
-  }
-  .list a:hover { background: rgba(255,255,255,0.06); }
+  .tip { color: #666; font-size: 12px; text-align: center; margin-top: 18px; line-height: 1.7; }
 </style>
 </head>
 <body>
   <div class="card">
-    <div class="ico">📂</div>
+    <div class="ico">🔗</div>
     <h1>文件直达</h1>
-    <div class="sub">输入文件名，自动跳转到对应链接</div>
-    <div class="field">
-      <label for="name">文件名</label>
-      <input type="text" id="name" placeholder="例如：报告" autocomplete="off">
-    </div>
+    <div class="sub">输入文件名，读取里面的链接并跳转</div>
+    <label for="name">文件名</label>
+    <input type="text" id="name" placeholder="例如：67.txt" autocomplete="off" spellcheck="false">
     <button onclick="go()">跳转</button>
     <div class="msg" id="msg"></div>
-    <div class="list" id="list"></div>
+    <div class="tip">文件与本页同目录<br>文件内第一行写网址即可</div>
   </div>
 
 <script>
-/**
- * 文件名 -> 链接 映射。键名就是用户输入的文件名
- */
-const FILES = {
-  "报告": "https://example.com/报告.pdf",
-  "数据": "https://example.com/数据.xlsx",
-  "readme": "https://example.com/readme.txt"
-};
+/* ===== 配置 ===== */
+const BASE = "";                       // 文件所在目录，"" = 同目录，子文件夹写 "links/"
+const SUFFIX = ["", ".txt", ".md"];    // 没写后缀时自动依次补
+const TIMEOUT = 4000;                  // 读取超时(ms)
 
-function go() {
-  const name = document.getElementById("name").value.trim();
+/* ===== 逻辑 ===== */
+function pickUrl(text) {
+  // 逐行找第一个 http(s) 链接；整行就是纯网址时直接用，否则抠出其中的网址
+  const lines = text.split(/\r?\n/);
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line || line.startsWith("#")) continue;
+    const m = line.match(/https?:\/\/[^\s"'<>）)】]+/i);
+    if (m) return m[0].replace(/[.,;，。]+$/, "");
+  }
+  return "";
+}
+
+async function fetchText(url) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), TIMEOUT);
+  try {
+    const r = await fetch(url, { cache: "no-store", signal: ctl.signal });
+    if (!r.ok) return "";
+    return await r.text();
+  } catch (e) { return ""; }
+  finally { clearTimeout(t); }
+}
+
+async function go() {
   const msg = document.getElementById("msg");
-  msg.className = "msg";
-  msg.textContent = "";
+  const name = document.getElementById("name").value.trim();
+  msg.className = "msg"; msg.textContent = "";
 
   if (!name) { msg.classList.add("err"); msg.textContent = "请输入文件名"; return; }
 
-  const target = FILES[name];
-  if (target) {
-    msg.classList.add("ok");
-    msg.textContent = "正在跳转…";
-    window.location.href = target;
-  } else {
+  for (const s of SUFFIX) {
+    const fn = (s && name.toLowerCase().endsWith(s.toLowerCase())) ? name : name + s;
+    const url = BASE + encodeURIComponent(fn);
+    const text = await fetchText(url);
+    if (!text) continue;
+    const target = pickUrl(text);
+    if (target) {
+      msg.classList.add("ok");
+      msg.textContent = "正在跳转…";
+      window.location.href = target;
+      return;
+    }
     msg.classList.add("err");
-    msg.textContent = "找不到文件：" + name;
+    msg.textContent = "文件里有内容，但没找到网址";
+    return;
   }
-}
-
-// 列出可跳转的文件，点一下直接跳（方便自用）
-const list = document.getElementById("list");
-const keys = Object.keys(FILES);
-if (keys.length) {
-  list.innerHTML = "<span>可直接打开：</span>" +
-    keys.map(k => `<a onclick="document.getElementById('name').value='${k}';go()">${k}</a>`).join("");
+  msg.classList.add("err");
+  msg.textContent = "找不到文件：" + name;
 }
 
 document.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
